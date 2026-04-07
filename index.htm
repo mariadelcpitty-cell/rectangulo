@@ -1,0 +1,316 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <!-- Configuración viewport esencial para evitar que la pantalla haga zoom en tablets/celulares al dibujar -->
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>🎨 ¡Mis Rectángulos Mágicos! 🖍️</title>
+    <!-- Incluimos Tailwind CSS para los estilos de la interfaz -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        /* Estilos adicionales para asegurar que no se seleccione texto al dibujar */
+        body {
+            user-select: none;
+            -webkit-user-select: none;
+            touch-action: none; /* Evita gestos del navegador en dispositivos táctiles */
+        }
+        .canvas-container {
+            cursor: crosshair;
+        }
+    </style>
+</head>
+<body class="flex flex-col h-screen bg-sky-100 font-sans p-4 overflow-hidden">
+
+    <!-- Título -->
+    <div class="text-center mb-4">
+        <h1 class="text-3xl md:text-4xl font-bold text-sky-800 drop-shadow-sm">
+            🎨 ¡Mis Rectángulos Mágicos! 🖍️
+        </h1>
+    </div>
+
+    <div class="flex flex-col md:flex-row flex-1 gap-4 overflow-hidden h-full">
+        
+        <!-- Panel de Herramientas -->
+        <div class="w-full md:w-80 bg-white rounded-3xl shadow-xl p-4 flex flex-col gap-6 overflow-y-auto border-4 border-sky-300 shrink-0">
+            
+            <!-- Sección: Color de la Línea -->
+            <div class="bg-sky-50 rounded-2xl p-3 border-2 border-sky-100">
+                <h2 class="text-xl font-bold text-gray-700 mb-3 flex items-center gap-2">
+                    <span>🖍️</span> Color de la línea
+                </h2>
+                <div id="line-colors-container" class="flex flex-wrap gap-2 justify-center">
+                    <!-- Los botones se generarán por JS -->
+                </div>
+            </div>
+
+            <!-- Sección: Color de Relleno -->
+            <div class="bg-green-50 rounded-2xl p-3 border-2 border-green-100">
+                <h2 class="text-xl font-bold text-gray-700 mb-3 flex items-center gap-2">
+                    <span>🪣</span> Color por dentro
+                </h2>
+                <div id="fill-colors-container" class="flex flex-wrap gap-2 justify-center">
+                    <!-- Opción transparente fija -->
+                    <button id="btn-no-fill" class="w-10 h-10 rounded-full shadow-md transition-transform transform hover:scale-110 border-4 bg-white flex items-center justify-center text-xl border-gray-200" title="Sin relleno">❌</button>
+                    <!-- Los botones de colores se generarán por JS -->
+                </div>
+            </div>
+
+            <!-- Sección: Grosor de la línea -->
+            <div class="bg-purple-50 rounded-2xl p-3 border-2 border-purple-100">
+                <h2 class="text-xl font-bold text-gray-700 mb-3 flex items-center gap-2">
+                    <span>➖</span> Grosor
+                </h2>
+                <div id="thickness-container" class="flex justify-around items-center h-16">
+                    <!-- Los botones se generarán por JS -->
+                </div>
+            </div>
+
+            <!-- Botón Borrar Todo -->
+            <div class="mt-auto pt-4">
+                <button id="btn-clear" class="w-full py-4 bg-red-500 hover:bg-red-600 text-white text-2xl font-bold rounded-2xl shadow-lg transition-transform transform hover:scale-105 flex items-center justify-center gap-2 border-b-4 border-red-700 active:border-b-0 active:translate-y-1">
+                    🗑️ ¡Borrar Todo!
+                </button>
+            </div>
+        </div>
+
+        <!-- Área del Canvas -->
+        <div id="canvas-wrapper" class="canvas-container flex-1 bg-white rounded-3xl shadow-xl border-4 border-dashed border-sky-300 relative overflow-hidden touch-none h-full w-full">
+            <canvas id="drawing-canvas" class="absolute top-0 left-0 w-full h-full"></canvas>
+            
+            <!-- Instrucción visual para niños -->
+            <div id="visual-instruction" class="absolute inset-0 flex items-center justify-center pointer-events-none opacity-50 transition-opacity duration-300">
+                <div class="text-center">
+                    <span class="text-6xl block mb-4">👆</span>
+                    <p class="text-2xl font-bold text-gray-400">Toca y arrastra para dibujar</p>
+                </div>
+            </div>
+        </div>
+
+    </div>
+
+    <!-- Lógica de la aplicación -->
+    <script>
+        // --- 1. Configuración y Datos Iniciales ---
+        const COLORS = [
+            { name: 'Rojo', hex: '#FF3B30' },
+            { name: 'Naranja', hex: '#FF9500' },
+            { name: 'Amarillo', hex: '#FFCC00' },
+            { name: 'Verde', hex: '#4CD964' },
+            { name: 'Azul', hex: '#007AFF' },
+            { name: 'Morado', hex: '#AF52DE' },
+            { name: 'Rosa', hex: '#FF2D55' },
+            { name: 'Negro', hex: '#000000' },
+            { name: 'Blanco', hex: '#FFFFFF' }
+        ];
+
+        const THICKNESS_OPTIONS = [
+            { label: 'Finito', value: 3, iconSize: 'w-2 h-2' },
+            { label: 'Medio', value: 8, iconSize: 'w-4 h-4' },
+            { label: 'Grueso', value: 15, iconSize: 'w-6 h-6' }
+        ];
+
+        // Estado de la aplicación
+        let state = {
+            lineColor: COLORS[4].hex, // Azul
+            fillColor: 'transparent',
+            lineWidth: THICKNESS_OPTIONS[1].value, // Medio
+            isDrawing: false,
+            rectangles: [],
+            currentRect: null
+        };
+
+        // Referencias al DOM
+        const canvas = document.getElementById('drawing-canvas');
+        const ctx = canvas.getContext('2d');
+        const canvasWrapper = document.getElementById('canvas-wrapper');
+        const instructionUI = document.getElementById('visual-instruction');
+
+        // --- 2. Generación de Interfaz Dinámica ---
+        
+        function renderTools() {
+            const lineContainer = document.getElementById('line-colors-container');
+            const fillContainer = document.getElementById('fill-colors-container');
+            const thickContainer = document.getElementById('thickness-container');
+            const btnNoFill = document.getElementById('btn-no-fill');
+
+            // Limpiar contenedores
+            lineContainer.innerHTML = '';
+            // No limpiamos todo fillContainer para mantener el botón de 'sin relleno', solo los colores
+            document.querySelectorAll('.color-fill-btn').forEach(e => e.remove());
+            thickContainer.innerHTML = '';
+
+            // Generar colores de línea
+            COLORS.forEach(color => {
+                const btn = document.createElement('button');
+                const isSelected = state.lineColor === color.hex;
+                btn.className = `w-10 h-10 rounded-full shadow-md transition-transform transform hover:scale-110 border-4 ${isSelected ? 'border-gray-800 scale-110' : 'border-transparent'}`;
+                btn.style.backgroundColor = color.hex;
+                btn.title = color.name;
+                btn.onclick = () => { state.lineColor = color.hex; renderTools(); };
+                lineContainer.appendChild(btn);
+            });
+
+            // Actualizar botón "Sin relleno"
+            const isNoFill = state.fillColor === 'transparent';
+            btnNoFill.className = `w-10 h-10 rounded-full shadow-md transition-transform transform hover:scale-110 border-4 bg-white flex items-center justify-center text-xl ${isNoFill ? 'border-gray-800 scale-110' : 'border-gray-200'}`;
+            btnNoFill.onclick = () => { state.fillColor = 'transparent'; renderTools(); };
+
+            // Generar colores de relleno
+            COLORS.forEach(color => {
+                const btn = document.createElement('button');
+                const isSelected = state.fillColor === color.hex;
+                btn.className = `color-fill-btn w-10 h-10 rounded-full shadow-md transition-transform transform hover:scale-110 border-4 ${isSelected ? 'border-gray-800 scale-110' : 'border-transparent'}`;
+                btn.style.backgroundColor = color.hex;
+                btn.title = color.name;
+                btn.onclick = () => { state.fillColor = color.hex; renderTools(); };
+                fillContainer.appendChild(btn);
+            });
+
+            // Generar botones de grosor
+            THICKNESS_OPTIONS.forEach(option => {
+                const btn = document.createElement('button');
+                const isSelected = state.lineWidth === option.value;
+                btn.className = `flex flex-col items-center justify-center w-16 h-16 rounded-2xl transition-all ${isSelected ? 'bg-purple-200 shadow-inner' : 'hover:bg-purple-100'}`;
+                btn.innerHTML = `<div class="bg-gray-800 rounded-full ${option.iconSize}"></div>`;
+                btn.onclick = () => { state.lineWidth = option.value; renderTools(); };
+                thickContainer.appendChild(btn);
+            });
+        }
+
+        // --- 3. Lógica del Canvas y Dibujo ---
+
+        function resizeCanvas() {
+            // Ajustar el tamaño interno del canvas al tamaño del contenedor en pantalla
+            const rect = canvasWrapper.getBoundingClientRect();
+            canvas.width = rect.width;
+            canvas.height = rect.height;
+            draw(); // Redibujar todo al cambiar tamaño
+        }
+
+        window.addEventListener('resize', resizeCanvas);
+
+        function draw() {
+            // Limpiar todo el canvas
+            ctx.clearRect(0, 0, canvas.width, canvas.height);
+            
+            // Fondo blanco
+            ctx.fillStyle = '#FFFFFF';
+            ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+            // Dibujar rectángulos históricos
+            state.rectangles.forEach(rect => drawRect(rect));
+
+            // Dibujar rectángulo actual en progreso
+            if (state.currentRect) {
+                drawRect(state.currentRect);
+            }
+
+            // Ocultar/Mostrar instrucción visual
+            if (state.rectangles.length > 0 || state.isDrawing) {
+                instructionUI.style.opacity = '0';
+            } else {
+                instructionUI.style.opacity = '0.5';
+            }
+        }
+
+        function drawRect(rect) {
+            ctx.beginPath();
+            ctx.rect(rect.x, rect.y, rect.width, rect.height);
+            
+            if (rect.fill !== 'transparent') {
+                ctx.fillStyle = rect.fill;
+                ctx.fill();
+            }
+            
+            ctx.lineWidth = rect.widthLine;
+            ctx.strokeStyle = rect.stroke;
+            ctx.lineJoin = 'round';
+            ctx.stroke();
+        }
+
+        // --- 4. Eventos de Interacción (Mouse / Táctil) ---
+
+        function getCoordinates(e) {
+            const rect = canvas.getBoundingClientRect();
+            const clientX = e.touches ? e.touches[0].clientX : e.clientX;
+            const clientY = e.touches ? e.touches[0].clientY : e.clientY;
+            
+            return {
+                x: clientX - rect.left,
+                y: clientY - rect.top
+            };
+        }
+
+        function handleStart(e) {
+            // Permitir el clic en botones, solo prevenir en el canvas
+            if(e.target === canvas) e.preventDefault(); 
+            
+            const { x, y } = getCoordinates(e);
+            state.isDrawing = true;
+            state.currentRect = {
+                startX: x,
+                startY: y,
+                x: x,
+                y: y,
+                width: 0,
+                height: 0,
+                stroke: state.lineColor,
+                fill: state.fillColor,
+                widthLine: state.lineWidth
+            };
+            draw();
+        }
+
+        function handleMove(e) {
+            if (!state.isDrawing) return;
+            if(e.target === canvas) e.preventDefault();
+
+            const { x, y } = getCoordinates(e);
+            
+            state.currentRect.x = Math.min(x, state.currentRect.startX);
+            state.currentRect.y = Math.min(y, state.currentRect.startY);
+            state.currentRect.width = Math.abs(x - state.currentRect.startX);
+            state.currentRect.height = Math.abs(y - state.currentRect.startY);
+            
+            draw();
+        }
+
+        function handleEnd(e) {
+            if (!state.isDrawing) return;
+            state.isDrawing = false;
+            
+            // Solo guardar si tiene un tamaño mínimo (evita puntitos accidentales)
+            if (state.currentRect && state.currentRect.width > 5 && state.currentRect.height > 5) {
+                state.rectangles.push({...state.currentRect});
+            }
+            state.currentRect = null;
+            draw();
+        }
+
+        // Asignar eventos al canvas
+        canvas.addEventListener('mousedown', handleStart, {passive: false});
+        canvas.addEventListener('mousemove', handleMove, {passive: false});
+        canvas.addEventListener('mouseup', handleEnd);
+        canvas.addEventListener('mouseleave', handleEnd);
+
+        canvas.addEventListener('touchstart', handleStart, {passive: false});
+        canvas.addEventListener('touchmove', handleMove, {passive: false});
+        canvas.addEventListener('touchend', handleEnd);
+        canvas.addEventListener('touchcancel', handleEnd);
+
+        // Evento Botón Borrar
+        document.getElementById('btn-clear').addEventListener('click', () => {
+            state.rectangles = [];
+            draw();
+        });
+
+        // --- 5. Inicialización ---
+        renderTools();
+        // Pequeño timeout para asegurar que el contenedor se ha pintado antes de medir
+        setTimeout(() => {
+            resizeCanvas();
+        }, 50);
+
+    </script>
+</body>
+</html>
